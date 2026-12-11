@@ -1,0 +1,5 @@
+{
+  "name": "usage-codex",
+  "owner": { "name": "nikvn2105" },
+  "plugins": [{ "name": "codex-usage", "source": "./" }]
+}
