@@ -96,3 +96,25 @@ test('accounts are found and read through the file system', async () => {
   expect(all[1]?.updatedAt).toBe(null)
   expect(usageTable(all)).toContain('acc3  chưa có dữ liệu')
 })
+
+test('a Linux home (a cloud session) is read with / paths', async () => {
+  const day = '/root/.codex-1/sessions/2026/12/11'
+  const dir = (name: string) => ({ name, kind: 'dir' as const, size: 0, mtimeMs: 0, isLink: false })
+  const tree: Record<string, ReturnType<typeof dir>[] | { name: string; kind: 'file'; size: number; mtimeMs: number; isLink: boolean }[]> = {
+    '/root': [dir('.codex-1')],
+    '/root/.codex-1/sessions': [dir('2026')],
+    '/root/.codex-1/sessions/2026': [dir('12')],
+    '/root/.codex-1/sessions/2026/12': [dir('11')],
+    [day]: [{ name: 'rollout-a.jsonl', kind: 'file', size: SAMPLE.length, mtimeMs: 1, isLink: false }],
+  }
+  const fs = {
+    list: async (path?: string) => tree[path ?? ''] ?? [],
+    exists: async (path: string) => path === '/root/.codex-1/auth.json',
+    read: async (path: string) => {
+      if (path !== `${day}/rollout-a.jsonl`) throw new Error(`ENOENT ${path}`)
+      return SAMPLE
+    },
+  } as unknown as FsOnly['fs']
+  const all = await readAllUsage({ fs }, '/root')
+  expect(all.map(u => [u.account, u.weeklyPct])).toEqual([['1', 37]])
+})

@@ -56,7 +56,9 @@ export function parseRateLimits(text: string): RateLimitReading | null {
   return null
 }
 
+/** Joins with `/` when the first part is a POSIX path (a cloud session's Linux home), else `\`. */
 export function joinPath(...parts: string[]): string {
+  if (parts[0]?.startsWith('/')) return parts.join('/').replace(/\/{2,}/g, '/')
   return parts.join('\\').replace(/\\{2,}/g, '\\')
 }
 
@@ -183,7 +185,7 @@ export function fmtPct(p: number | null): string {
 }
 
 export function usageTable(usage: readonly AccountUsage[]): string {
-  if (usage.length === 0) return 'Không thấy tài khoản Codex nào (%USERPROFILE%\\.codex-*\\auth.json).'
+  if (usage.length === 0) return 'Không thấy tài khoản Codex nào (thư mục .codex-<tên> có auth.json trong thư mục home).'
   const rows = usage.map(u =>
     u.updatedAt === null
       ? `acc${u.account}  chưa có dữ liệu`
