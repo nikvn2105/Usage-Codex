@@ -40,6 +40,8 @@ declare module 'claude-code' {
       jobs: Shaped<Job[]>
       /** Keys of the warnings already shown: `<account>:<kind>:<resets_at>`. */
       warned: string[]
+      /** The account whose details the band shows, or '' for none. */
+      expanded: string
     }
   }
 }

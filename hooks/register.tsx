@@ -21,6 +21,7 @@ const EVERY_MS = 60_000
 const usageAtom = atom({ plugin: 'codex-usage', key: 'usage' } as const, [], { shape: 'usage-1' })
 const jobsAtom = atom({ plugin: 'codex-usage', key: 'jobs' } as const, [], { shape: 'jobs-1' })
 const warnedAtom = atom({ plugin: 'codex-usage', key: 'warned' } as const, [])
+const expandedAtom = atom({ plugin: 'codex-usage', key: 'expanded' } as const, '')
 
 
 // ---------------------------------------------------------------- refreshing
@@ -272,23 +273,44 @@ export const register: Register = on => {
     if (e.props.hasSurvey || usage.length === 0) return next(e)
     // Other mods share this slot: draw theirs below ours. next(e) rejects when nothing answers beneath.
     const below = await next(e).catch(() => undefined)
-    const running = (await read($, jobsAtom)).filter(j => j.status === 'running').length
+    const runningJobs = (await read($, jobsAtom)).filter(j => j.status === 'running')
+    const expanded = await read($, expandedAtom)
+    const open = usage.find(u => u.account === expanded)
     const { Box, Text, Button } = $.ui.resolve(e)
+    const width = e.surface === 'terminal' ? e.props.bodyColumns : undefined
     const tone = (u: AccountUsage) =>
       u.reached || (u.weeklyPct ?? 0) >= WARN_PCT ? 'error' : (u.weeklyPct ?? 0) >= 75 ? 'warning' : undefined
+    const toggle = (account: string) => update($, expandedAtom, cur => (cur === account ? '' : account))
 
-    const mine = (
-      <Box flexDirection="row" alignItems="center" gap={2} width={e.surface === 'terminal' ? e.props.bodyColumns : undefined}>
+    const row = (
+      <Box flexDirection="row" alignItems="center" gap={2} width={width}>
         <Text bold>Codex</Text>
         {usage.map(u => (
-          <Text color={tone(u)}>{`acc${u.account} ${fmtPct(u.weeklyPct)}`}</Text>
+          <Button key={`acc-${u.account}`} plain onPress={() => toggle(u.account)}>
+            <Text color={tone(u)}>{`${open === u ? '▾' : '▸'} acc${u.account} ${fmtPct(u.weeklyPct)}`}</Text>
+          </Button>
         ))}
-        {running > 0 && <Text color="suggestion">{`▶ ${running} đang chạy`}</Text>}
+        {runningJobs.length > 0 && <Text color="suggestion">{`▶ ${runningJobs.length} đang chạy`}</Text>}
         <Box flexGrow={1} />
         <Button key="pane" plain label="Pane" onPress={() => $.ui.open({ id: PANE, title: 'Codex' })} />
         <Button key="band-refresh" plain label="Làm mới" onPress={() => refreshAll($)} />
       </Box>
     )
+    const jobsOf = open ? runningJobs.filter(j => j.account === open.account) : []
+    const mine = open ? (
+      <Box flexDirection="column" width={width}>
+        {row}
+        <Text color={tone(open)} wrap="truncate-end">
+          {`acc${open.account}${open.plan ? ` (${open.plan})` : ''}: 5h ${fmtPct(open.primaryPct)}, reset ${fmtReset(open.primaryReset)} · tuần ${fmtPct(open.weeklyPct)}, reset ${fmtReset(open.weeklyReset)}${open.reached ? ` · ĐÃ CHẠM HẠN MỨC (${open.reached})` : ''}`}
+        </Text>
+        <Text dimColor wrap="truncate-end">
+          {`cập nhật ${open.updatedAt ? fmtReset(open.updatedAt / 1000) : 'chưa có dữ liệu'} · ${jobsOf.length} việc đang chạy`}
+        </Text>
+        {jobsOf.slice(0, 3).map(j => (
+          <Text dimColor wrap="truncate-end">{`▶ ${j.id}: ${j.prompt.split('\n')[0]}`}</Text>
+        ))}
+      </Box>
+    ) : row
     return below ? <Box flexDirection="column">{mine}{below}</Box> : mine
   }).catch(($, e, next) => next(e))
 
