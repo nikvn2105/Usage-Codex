@@ -30,7 +30,7 @@ Mod Claude Code điều khiển nhiều tài khoản **Codex CLI** trên một m
 
 Phiên cloud của Claude Code chạy trên Linux. Ở đó mod chỉ dùng được phần **xem hạn mức**: `/codex-usage`, dải nổi, dòng trạng thái và tool `codex_usage`. Mod đọc các thư mục `~/.codex-<tên>` mà Codex CLI đã đăng nhập (`CODEX_HOME=~/.codex-1 codex login --device-auth`). Phần giao việc (`codex_dispatch`, `codex_stop`) chỉ chạy trên Windows; trên cloud, hãy bảo Claude chạy `CODEX_HOME=~/.codex-N codex exec ...`.
 
-Để phiên cloud nạp mod, thêm vào `.claude/settings.json` của repo mở trên cloud:
+Repo này đã có sẵn `.claude/settings.json`, nên phiên cloud mở repo này sẽ nạp mod. Muốn dùng trong repo khác, thêm vào `.claude/settings.json` của repo đó:
 
 ```json
 {

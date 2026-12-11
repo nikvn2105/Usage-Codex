@@ -1,0 +1,6 @@
+{
+  "extraKnownMarketplaces": {
+    "usage-codex": { "source": { "source": "github", "repo": "nikvn2105/Usage-Codex" } }
+  },
+  "enabledPlugins": { "codex-usage@usage-codex": true }
+}
