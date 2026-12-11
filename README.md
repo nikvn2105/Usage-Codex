@@ -11,6 +11,7 @@ Mod Claude Code điều khiển nhiều tài khoản **Codex CLI** trên một m
 ## Dùng
 
 - `/codex-usage`: hạn mức 5 giờ và hạn mức tuần của từng tài khoản.
+- Dải nổi phía trên ô nhập: % tuần từng tài khoản (vàng từ 75%, đỏ từ 90%), số việc đang chạy, nút Pane và Làm mới.
 - `/codex`: mở pane Codex (thanh %, việc đang chạy, nút Dừng, việc gần đây).
 - Dòng trạng thái: `Codex 37% · 50% · 66%` (hạn mức tuần). Có thông báo khi một tài khoản vượt 90% tuần hoặc chạm hạn mức, và khi một việc kết thúc.
 - Tool cho model:

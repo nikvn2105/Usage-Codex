@@ -265,6 +265,33 @@ export const register: Register = on => {
     }
   })
 
+  // ------------------------------------------------------------- band
+
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    const usage = await read($, usageAtom)
+    if (e.props.hasSurvey || usage.length === 0) return next(e)
+    // Other mods share this slot: draw theirs below ours. next(e) rejects when nothing answers beneath.
+    const below = await next(e).catch(() => undefined)
+    const running = (await read($, jobsAtom)).filter(j => j.status === 'running').length
+    const { Box, Text, Button } = $.ui.resolve(e)
+    const tone = (u: AccountUsage) =>
+      u.reached || (u.weeklyPct ?? 0) >= WARN_PCT ? 'error' : (u.weeklyPct ?? 0) >= 75 ? 'warning' : undefined
+
+    const mine = (
+      <Box flexDirection="row" alignItems="center" gap={2} width={e.surface === 'terminal' ? e.props.bodyColumns : undefined}>
+        <Text bold>Codex</Text>
+        {usage.map(u => (
+          <Text color={tone(u)}>{`acc${u.account} ${fmtPct(u.weeklyPct)}`}</Text>
+        ))}
+        {running > 0 && <Text color="suggestion">{`▶ ${running} đang chạy`}</Text>}
+        <Box flexGrow={1} />
+        <Button key="pane" plain label="Pane" onPress={() => $.ui.open({ id: PANE, title: 'Codex' })} />
+        <Button key="band-refresh" plain label="Làm mới" onPress={() => refreshAll($)} />
+      </Box>
+    )
+    return below ? <Box flexDirection="column">{mine}{below}</Box> : mine
+  }).catch(($, e, next) => next(e))
+
   // ------------------------------------------------------------- pane
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
