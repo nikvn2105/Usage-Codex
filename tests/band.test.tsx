@@ -31,3 +31,23 @@ test('the band shows each account, and a press opens one account\'s details, on 
     await ui.unmount()
   }
 })
+
+test('agy shows beside the accounts, and a press opens its groups', async ($, on) => {
+  const agy = {
+    limits: [
+      { group: 'Gemini', window: '5h', usedPct: 20, left: null, resetAt: null },
+      { group: 'Gemini', window: 'tuần', usedPct: 37, left: null, resetAt: null },
+    ],
+    updatedAt: 1,
+  }
+  on('state.get', (_, e, next) => {
+    if (e.key === 'usage') return { value: { value: { shape: 'usage-1', value: [acc('1', 10)] }, version: 1 } }
+    if (e.key === 'agy') return { value: { value: { shape: 'agy-1', value: agy }, version: 1 } }
+    return next(e)
+  })
+  const ui = await $.ui.mount({ ...BAND, surface: 'mobile' })
+  expect((await ui.find({ type: 'Text', text: /agy 37%/ }))?.text).toBe('▸ agy 37%')
+  await ui.press({ key: 'agy' })
+  expect((await ui.find({ type: 'Text', text: /Gemini:/ }))?.text).toBe('agy Gemini: 5h 20% · tuần 37%')
+  await ui.unmount()
+})

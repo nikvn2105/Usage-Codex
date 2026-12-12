@@ -2,6 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { AccountUsage, Job } from '../types'
+import { NO_AGY, agyLines, agyTable, agyTop, readAgyUsage } from './agy'
 import {
   dispatch,
   fmtJob,
@@ -17,11 +18,15 @@ import { fmtPct, fmtReset, pickAccount, readAllUsage, usageTable } from './usage
 const PANE = 'codex'
 const WARN_PCT = 90
 const EVERY_MS = 60_000
+// `agy usage` asks Google's server each time, so it runs less often than the file reads.
+const AGY_EVERY_MS = 5 * 60_000
+const AGY_KEY = '@agy' // the band's expanded key for agy (account names come from folder names)
 
 const usageAtom = atom({ plugin: 'codex-usage', key: 'usage' } as const, [], { shape: 'usage-1' })
 const jobsAtom = atom({ plugin: 'codex-usage', key: 'jobs' } as const, [], { shape: 'jobs-1' })
 const warnedAtom = atom({ plugin: 'codex-usage', key: 'warned' } as const, [])
 const expandedAtom = atom({ plugin: 'codex-usage', key: 'expanded' } as const, '')
+const agyAtom = atom({ plugin: 'codex-usage', key: 'agy' } as const, NO_AGY, { shape: 'agy-1' })
 
 
 // ---------------------------------------------------------------- refreshing
@@ -29,11 +34,33 @@ const expandedAtom = atom({ plugin: 'codex-usage', key: 'expanded' } as const, '
 async function refreshUsage($: EngineInterface): Promise<AccountUsage[]> {
   const usage = await readAllUsage($, await homeDir($))
   await update($, usageAtom, () => usage)
-  $.ui.status(
-    usage.length ? `Codex ${usage.map(u => fmtPct(u.weeklyPct)).join(' · ')}` : undefined,
-  )
+  await showStatus($)
   await warn($, usage)
   return usage
+}
+
+async function showStatus($: EngineInterface) {
+  const usage = await read($, usageAtom)
+  const top = agyTop(await read($, agyAtom))
+  const parts = [
+    usage.length ? `Codex ${usage.map(u => fmtPct(u.weeklyPct)).join(' · ')}` : '',
+    top ? `agy ${fmtPct(top.usedPct)}` : '',
+  ].filter(Boolean)
+  $.ui.status(parts.length ? parts.join(' | ') : undefined)
+}
+
+let agyTriedAt = 0
+
+/** Reads agy's quotas, at most every AGY_EVERY_MS unless forced. Missing or signed-out agy shows nothing. */
+async function refreshAgy($: EngineInterface, force = false) {
+  const now = Date.now()
+  if (!force && now - agyTriedAt < AGY_EVERY_MS) return await read($, agyAtom)
+  agyTriedAt = now
+  const fresh = await readAgyUsage($, await homeDir($), now).catch(() => null)
+  // A failed read keeps the last reading (its time shows how old it is).
+  if (fresh) await update($, agyAtom, () => fresh)
+  await showStatus($)
+  return fresh ?? (await read($, agyAtom))
 }
 
 async function warn($: EngineInterface, usage: AccountUsage[]) {
@@ -70,8 +97,11 @@ async function refreshJobsState($: EngineInterface): Promise<Job[]> {
   return jobs
 }
 
-async function refreshAll($: EngineInterface) {
+/** `force` (a Làm mới press) waits for agy; otherwise agy is read in the background, so a slow agy never holds up the rest. */
+async function refreshAll($: EngineInterface, force = false) {
   await refreshUsage($)
+  if (force) await refreshAgy($, true)
+  else void refreshAgy($).catch(() => undefined)
   await refreshJobsState($)
 }
 
@@ -110,7 +140,7 @@ export const register: Register = on => {
       name: 'codex_usage',
       title: 'Codex usage',
       description:
-        'Rate limits of each local Codex CLI account (%USERPROFILE%\\.codex-<n>), read from the last run of each: 5-hour and weekly used percent and reset times (unix seconds). Codex is not queried, so the numbers are as of updatedAt.',
+        'Rate limits of each local Codex CLI account (%USERPROFILE%\\.codex-<n>), read from the last run of each: 5-hour and weekly used percent and reset times (unix seconds). Codex is not queried, so the numbers are as of updatedAt. Also gives the Antigravity CLI (agy) quotas from `agy usage --json` when agy is installed and signed in: used percent per model group and window, reset in unix seconds. The JSON is { codex: [...], agy: { limits, updatedAt } }.',
       inputSchema: { type: 'object', properties: {}, additionalProperties: false },
       isReadOnly: true,
       isDeferred: false,
@@ -184,7 +214,8 @@ export const register: Register = on => {
   on('command.run', { command: 'codex-usage' }, async $ => {
     try {
       const usage = await refreshUsage($)
-      return { text: usageTable(usage) }
+      const agy = await refreshAgy($, true)
+      return { text: [usageTable(usage), agyTable(agy)].filter(Boolean).join('\n\n') }
     } catch (err) {
       return { text: `Không đọc được hạn mức Codex: ${String(err)}` }
     }
@@ -201,7 +232,8 @@ export const register: Register = on => {
   on('tool.run', { tool: 'mcp__codex-usage__codex_usage' }, async $ => {
     try {
       const usage = await refreshUsage($)
-      return text(usage, usageTable(usage))
+      const agy = await refreshAgy($, true)
+      return text({ codex: usage, agy }, [usageTable(usage), agyTable(agy)].filter(Boolean).join('\n\n'))
     } catch (err) {
       return fail(err)
     }
@@ -270,7 +302,9 @@ export const register: Register = on => {
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const usage = await read($, usageAtom)
-    if (e.props.hasSurvey || usage.length === 0) return next(e)
+    const agy = await read($, agyAtom)
+    const agyBest = agyTop(agy)
+    if (e.props.hasSurvey || (usage.length === 0 && !agyBest)) return next(e)
     // Other mods share this slot: draw theirs below ours. next(e) rejects when nothing answers beneath.
     const below = await next(e).catch(() => undefined)
     const runningJobs = (await read($, jobsAtom)).filter(j => j.status === 'running')
@@ -280,20 +314,28 @@ export const register: Register = on => {
     const width = e.surface === 'terminal' ? e.props.bodyColumns : undefined
     const tone = (u: AccountUsage) =>
       u.reached || (u.weeklyPct ?? 0) >= WARN_PCT ? 'error' : (u.weeklyPct ?? 0) >= 75 ? 'warning' : undefined
+    const agyTone = (r: { usedPct: number | null } | null) =>
+      (r?.usedPct ?? 0) >= WARN_PCT ? 'error' : (r?.usedPct ?? 0) >= 75 ? 'warning' : undefined
+    const agyOpen = agyBest !== null && expanded === AGY_KEY
     const toggle = (account: string) => update($, expandedAtom, cur => (cur === account ? '' : account))
 
     const row = (
       <Box flexDirection="row" alignItems="center" gap={2} width={width}>
-        <Text bold>Codex</Text>
+        {usage.length > 0 && <Text bold>Codex</Text>}
         {usage.map(u => (
           <Button key={`acc-${u.account}`} plain onPress={() => toggle(u.account)}>
             <Text color={tone(u)}>{`${open === u ? '▾' : '▸'} acc${u.account} ${fmtPct(u.weeklyPct)}`}</Text>
           </Button>
         ))}
+        {agyBest && (
+          <Button key="agy" plain onPress={() => toggle(AGY_KEY)}>
+            <Text color={agyTone(agyBest)}>{`${agyOpen ? '▾' : '▸'} agy ${fmtPct(agyBest.usedPct)}`}</Text>
+          </Button>
+        )}
         {runningJobs.length > 0 && <Text color="suggestion">{`▶ ${runningJobs.length} đang chạy`}</Text>}
         <Box flexGrow={1} />
         <Button key="pane" plain label="Pane" onPress={() => $.ui.open({ id: PANE, title: 'Codex' })} />
-        <Button key="band-refresh" plain label="Làm mới" onPress={() => refreshAll($)} />
+        <Button key="band-refresh" plain label="Làm mới" onPress={() => refreshAll($, true)} />
       </Box>
     )
     const jobsOf = open ? runningJobs.filter(j => j.account === open.account) : []
@@ -310,6 +352,14 @@ export const register: Register = on => {
           <Text dimColor wrap="truncate-end">{`▶ ${j.id}: ${j.prompt.split('\n')[0]}`}</Text>
         ))}
       </Box>
+    ) : agyOpen ? (
+      <Box flexDirection="column" width={width}>
+        {row}
+        {agyLines(agy).map(l => (
+          <Text key={`agy-${l.group}`} color={agyTone(l)} wrap="truncate-end">{`agy ${l.text}`}</Text>
+        ))}
+        <Text dimColor wrap="truncate-end">{`agy: % đã dùng · đọc lúc ${agy.updatedAt ? fmtReset(agy.updatedAt / 1000) : '-'}`}</Text>
+      </Box>
     ) : row
     return below ? <Box flexDirection="column">{mine}{below}</Box> : mine
   }).catch(($, e, next) => next(e))
@@ -319,6 +369,7 @@ export const register: Register = on => {
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const { Box, Text, Button } = $.ui.resolve(e)
     const usage = await read($, usageAtom)
+    const agy = await read($, agyAtom)
     const jobs = await read($, jobsAtom)
     const running = jobs.filter(j => j.status === 'running')
     const recent = jobs.filter(j => j.status !== 'running').slice(0, 8)
@@ -339,6 +390,15 @@ export const register: Register = on => {
             </Text>
           ))}
         </Box>
+        {agy.limits.length > 0 && (
+          <Box flexDirection="column">
+            <Text bold>agy (% đã dùng)</Text>
+            {agyLines(agy).map(l => (
+              <Text color={(l.usedPct ?? 0) >= WARN_PCT ? 'red' : undefined}>{l.text}</Text>
+            ))}
+            <Text dimColor>{`đọc lúc ${agy.updatedAt ? fmtReset(agy.updatedAt / 1000) : '-'}`}</Text>
+          </Box>
+        )}
         <Box flexDirection="column">
           <Text bold>{`Đang chạy (${running.length})`}</Text>
           {running.length === 0 && <Text dimColor>Không có việc nào.</Text>}
@@ -366,7 +426,7 @@ export const register: Register = on => {
             <Text dimColor={j.status === 'done'} wrap="truncate-end">{`${j.status.padEnd(7)} ${j.id} acc${j.account}`}</Text>
           ))}
         </Box>
-        <Button key="refresh" label="Làm mới" onPress={() => refreshAll($)} />
+        <Button key="refresh" label="Làm mới" onPress={() => refreshAll($, true)} />
       </Box>
     )
   })

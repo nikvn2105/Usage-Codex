@@ -13,6 +13,25 @@ export type AccountUsage = {
   updatedAt: number | null
 }
 
+/** One Antigravity CLI quota, as `agy usage --json` gives it. */
+export type AgyLimit = {
+  /** The model group, e.g. `Gemini` or `Claude and GPT`. */
+  group: string
+  /** `5h`, `tuần`, or the name agy gives the window; null when not given. */
+  window: string | null
+  usedPct: number | null
+  /** What is left as agy wrote it (a percent or `left/total`), when it gave one. */
+  left: string | null
+  /** Unix seconds. */
+  resetAt: number | null
+}
+
+export type AgyUsage = {
+  limits: AgyLimit[]
+  /** Epoch ms of the reading; null before the first. */
+  updatedAt: number | null
+}
+
 export type JobStatus = 'running' | 'done' | 'failed' | 'stopped' | 'lost'
 
 export type Job = {
@@ -38,6 +57,8 @@ declare module 'claude-code' {
     'codex-usage': {
       usage: Shaped<AccountUsage[]>
       jobs: Shaped<Job[]>
+      /** The last Antigravity CLI reading; no limits when agy is missing or not signed in. */
+      agy: Shaped<AgyUsage>
       /** Keys of the warnings already shown: `<account>:<kind>:<resets_at>`. */
       warned: string[]
       /** The account whose details the band shows, or '' for none. */

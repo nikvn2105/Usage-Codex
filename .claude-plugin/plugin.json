@@ -1,6 +1,6 @@
 {
   "name": "codex-usage",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Drive several local Codex CLI accounts: rate limits, background jobs in git worktrees, a pane and status line",
   "license": "MIT",
   "types": "./types/index.d.ts"
