@@ -39,6 +39,12 @@ test('groups as keys, windows as keys, fractions and relative resets are read', 
   expect(rows[1]?.resetAt).toBe(1797320146)
 })
 
+test('a small reset number is seconds left, not a time in 1970', async () => {
+  const rows = parseAgyUsage('{"group":"Gemini","window":"5h","usedPercent":5,"reset":3600}', NOW)
+  expect(rows[0]?.resetAt).toBe(NOW / 1000 + 3600)
+  expect(parseAgyUsage('{"group":"Gemini","window":"5h","usedPercent":5,"reset":"1797320146"}', NOW)[0]?.resetAt).toBe(1797320146)
+})
+
 test('counts are turned into percents, and rows named for their window keep their group', async () => {
   const out = JSON.stringify([
     { model_group: 'Gemini Pro', limits: [{ name: 'weekly', remaining: 30, limit: 120, reset_at: 1797320146000 }] },
@@ -82,7 +88,7 @@ const engine = (o: { local?: boolean; which?: string; run?: { exitCode: number; 
     process: {
       run: async (argv: string[]) => {
         calls.push(argv)
-        if (argv[0] === 'which') return o.which ? { exitCode: 0, stdout: `${o.which}\n`, stderr: '' } : { exitCode: 1, stdout: '', stderr: '' }
+        if (argv[0] === 'sh') return o.which ? { exitCode: 0, stdout: `${o.which}\n`, stderr: '' } : { exitCode: 1, stdout: '', stderr: '' }
         return { ...(o.run ?? { exitCode: 1, stdout: '' }), stderr: '' }
       },
     },

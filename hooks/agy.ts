@@ -101,10 +101,9 @@ function windowOf(o: Obj): string | null {
 /** Unix seconds, from seconds, milliseconds or an ISO time; or relative seconds. */
 function resetOf(o: Obj, nowMs: number): number | null {
   const v = field(o, RESET)
-  if (typeof v === 'number' && Number.isFinite(v)) return v > 1e12 ? Math.round(v / 1000) : v
+  const n = num(v)
+  if (n !== null) return n > 1e12 ? Math.round(n / 1000) : n >= 1e9 ? n : Math.round(nowMs / 1000 + n) // ms, unix s, or seconds left (before 2001 is no real reset)
   if (typeof v === 'string' && v.trim()) {
-    const n = num(v)
-    if (n !== null) return n > 1e12 ? Math.round(n / 1000) : n
     const t = Date.parse(v)
     if (Number.isFinite(t)) return Math.round(t / 1000)
   }
@@ -190,8 +189,9 @@ async function agyCommand($: AgyEngine, home: string): Promise<string[] | null> 
   if (home.startsWith('/')) {
     const local = joinPath(home, '.local', 'bin', 'agy')
     if (await $.fs.exists(local).catch(() => false)) return [local]
-    const which = await $.process.run(['which', 'agy'], { timeoutMs: 5000 }).catch(() => null)
-    const path = which?.exitCode === 0 ? which.stdout.trim().split('\n')[0] : undefined
+    // `command -v` is in every POSIX sh; `which` is missing from some slim images.
+    const found = await $.process.run(['sh', '-c', 'command -v agy'], { timeoutMs: 5000 }).catch(() => null)
+    const path = found?.exitCode === 0 ? found.stdout.trim().split('\n')[0] : undefined
     return path ? [path] : null
   }
   const where = await $.process.run(['where.exe', 'agy'], { timeoutMs: 5000 }).catch(() => null)
