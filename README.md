@@ -29,9 +29,14 @@ Mod Claude Code điều khiển nhiều tài khoản **Codex CLI** trên một m
 ## Hạn mức Antigravity CLI (agy)
 
 - Mod chạy `agy usage --json` (có từ agy 1.5.22): lệnh này chỉ đọc hạn mức, không mở phiên agy và không đụng tới đăng nhập của agy. Mod không bao giờ gọi `agy -p`.
-- Tìm agy ở `~/.local/bin/agy` rồi trong PATH (Windows: `where agy`). Không có agy, chưa đăng nhập, hoặc đăng nhập bằng Gemini API key (lệnh không hỗ trợ) thì mod bỏ qua, không báo lỗi.
+- Tìm agy ở `~/.local/bin/agy` rồi trong PATH (Linux: `command -v agy`, nên chạy cả trên máy không có `which`; Windows: `where agy`). Không có agy, chưa đăng nhập, hoặc đăng nhập bằng Gemini API key (lệnh không hỗ trợ) thì mod bỏ qua, không báo lỗi.
 - Lệnh này hỏi server của Google, nên mod chỉ chạy nó 5 phút một lần, ngoài nền; `/codex-usage`, tool `codex_usage` và nút Làm mới thì đọc ngay. Lần đọc lỗi giữ số cũ, kèm giờ đọc.
-- Tài liệu chưa công bố tên trường JSON, nên mod dò theo nhiều tên hay gặp (nhóm model, cửa sổ 5 giờ/tuần, % hoặc số còn lại, giờ reset). Số hiện ra là **% đã dùng**, cho khớp với Codex. Nếu dải nổi không hiện agy dù `agy usage --json` có ra số, gửi kết quả lệnh đó để sửa bộ đọc.
+- Tài liệu chưa công bố tên trường JSON, nên mod dò theo nhiều tên hay gặp (nhóm model, cửa sổ 5 giờ/tuần, % hoặc số còn lại, giờ reset; giờ reset là một mốc thời gian, hoặc số giây còn lại nếu agy ghi một số nhỏ). Số hiện ra là **% đã dùng**, cho khớp với Codex. Nếu dải nổi không hiện agy dù `agy usage --json` có ra số, gửi kết quả lệnh đó để sửa bộ đọc.
+
+## Thay đổi
+
+- 0.6.1: giờ reset agy ghi bằng số giây còn lại không còn bị hiểu thành năm 1970; tìm agy trên Linux bằng `command -v` thay cho `which`.
+- 0.6.0: hiện hạn mức agy trên dải nổi, dòng trạng thái, pane, `/codex-usage` và tool `codex_usage`.
 
 ## Trên iPhone (phiên cloud)
 
